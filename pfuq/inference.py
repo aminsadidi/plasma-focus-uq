@@ -164,13 +164,21 @@ def log_prob_walk(q, prob):
     return (r[0] + float(np.log(p[:4]).sum()),) + tuple(r[1:])
 
 
+def moves():
+    """Differential evolution; the gamma = 1 part lets walkers jump between separate solutions.
+
+    emcee's DESnookerMove is NOT used: in version 3.1.6 it does not leave the target distribution
+    unchanged. Alone it returns a standard deviation of 0.81 for a unit Gaussian in 7 dimensions,
+    and a 10 % share narrowed our posteriors by about 5 % (see tests/test_sampler.py).
+    """
+    return [(emcee.moves.DEMove(), 0.8), (emcee.moves.DEMove(gamma0=1.0), 0.2)]
+
+
 def sample(prob, n_steps, burn, thin=10, walkers=44, seed=0, pool=None):
     rng = np.random.default_rng(seed)
     np.random.seed(seed)
     p0 = to_walk(prob.start(walkers, rng))
-    # the gamma = 1 move lets walkers jump between separate solutions
-    mv = [(emcee.moves.DEMove(), 0.7), (emcee.moves.DESnookerMove(), 0.1), (emcee.moves.DEMove(gamma0=1.0), 0.2)]
-    s = emcee.EnsembleSampler(walkers, len(prob.names), log_prob_walk, args=(prob,), moves=mv, pool=pool,
+    s = emcee.EnsembleSampler(walkers, len(prob.names), log_prob_walk, args=(prob,), moves=moves(), pool=pool,
                               blobs_dtype=[("Ip", float), ("Y", float), ("te", float)])
     s.run_mcmc(p0, n_steps)
     tau = s.get_autocorr_time(tol=0, discard=burn)

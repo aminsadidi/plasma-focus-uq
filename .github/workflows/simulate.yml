@@ -48,7 +48,7 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     strategy:
-      matrix: {shot: [pf1000, poseidon, dpf78], group: [0, 1]}
+      matrix: {shot: [pf1000, poseidon, dpf78], group: [0, 1, 2, 3]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
