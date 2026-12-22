@@ -123,16 +123,32 @@ ax[1].set(xlabel="Pinch current (kA)", title="Predicted from the total current a
 save(f, "fig6_dpf78_probe")
 
 # 5 -- coverage of the synthetic test
-R = np.vstack([np.loadtxt(p, delimiter=",", ndmin=2) for p in glob.glob("results/coverage/*.csv")])[:, 6:]
+R = {s: np.vstack([np.loadtxt(p, delimiter=",", ndmin=2) for p in glob.glob(f"results/coverage/{s}_*.csv")])[:, 6:] for s in SHOTS}
 nom = np.linspace(.05, .95, 19)
-f, ax = plt.subplots(figsize=(5, 4.4))
-se = np.sqrt(nom * (1 - nom) / len(R)); ax.fill_between(nom, nom - 2 * se, nom + 2 * se, color=GRID, lw=0, label="±2 s.e. for %d data sets" % len(R))
-ax.plot([0, 1], [0, 1], color=INK2, lw=1)
 cov = lambda r: [np.mean(np.abs(r - .5) < n / 2) for n in nom]
-ax.plot(nom, cov(R[:, 4]), color=BLUE, label="Neutron yield")
-ax.plot(nom, np.mean([cov(R[:, i]) for i in range(4)], axis=0), color=ORANGE, label="Four factors (mean)")
-ax.set(xlabel="Nominal credible level", ylabel="Fraction containing the truth", title="Synthetic-data check", xlim=(0, 1), ylim=(0, 1)); ax.legend(loc="upper left")
+f, ax = plt.subplots(1, 3, figsize=(13, 4.4))
+for a, (s, r) in zip(ax, R.items()):
+    se = np.sqrt(nom * (1 - nom) / len(r)); a.fill_between(nom, nom - 2 * se, nom + 2 * se, color=GRID, lw=0, label="±2 s.e. for %d data sets" % len(r))
+    a.plot([0, 1], [0, 1], color=INK2, lw=1)
+    a.plot(nom, cov(r[:, 4]), color=BLUE, label="Neutron yield")
+    a.plot(nom, np.mean([cov(r[:, i]) for i in range(4)], axis=0), color=ORANGE, label="Four factors (mean)")
+    a.set(xlabel="Nominal credible level", ylabel="Fraction containing the truth", title=NAME[s] + ": synthetic-data check", xlim=(0, 1), ylim=(0, 1)); a.legend(loc="upper left")
 save(f, "fig5_coverage")
+
+# 7 -- one yield constant for all machines?
+K = json.load(open("results/cn_test.json"))
+f, ax = plt.subplots(1, 2, figsize=(10.5, 4), sharey=True)
+for a, var, ti in zip(ax, ("paper", "code"), ("Published equations", "Original-code conventions")):
+    rows = [(K[f"poseidon_{w}_{var}"], INK, f"Poseidon, {l}") for w, l in (("short", "short fit"), ("long", "long fit"))]
+    for w, l in (("short", "short fit"), ("long", "long fit")):
+        rows += [(K[f"pf1000_{w}_{var}_{n}"]["k"], COL[w], f"PF1000 shot {n}, {l}") for n in (8584, 8479, 8406)]
+    lo, hi = min(r[0][0] for r in rows[:2]), max(r[0][2] for r in rows[:2])
+    a.axvspan(lo, hi, color=INK, alpha=.08, lw=0)
+    for n, (q, c_, _) in enumerate(rows):
+        a.plot([q[0], q[2]], [n, n], color=c_, lw=2.5); a.plot(q[1], n, "o", ms=8, color="white", mec=c_, mew=2)
+    a.set_xscale("log"); a.set_yticks(range(len(rows)), [r[2] for r in rows]); a.set_ylim(len(rows) - .4, -.6); a.grid(axis="y", visible=False)
+    a.set(title=ti, xlabel="Factor by which Cn must be multiplied\nto match the measured yield")
+save(f, "fig7_cn")
 
 summ = {}
 pc = lambda x: [float("%.4g" % v) for v in np.percentile(x, [5, 50, 95])]
@@ -142,7 +158,8 @@ for tag in sorted(C):
     summ[tag].update(fc2_over_fm=pc(x[:, 1] ** 2 / x[:, 0]), corr_fm_fc=round(float(np.corrcoef(x[:, 0], x[:, 1])[0, 1]), 3), P_fcr_above_075=float(np.mean(x[:, 3] > .75)),
                      I_sheath_MA=pc(c["Ip"]), t_end_us=pc(c["te"]), Yn=pc(c["Y"]), kept_over_tau=float(c["kept"] / c["tau"].max()),
                      rhat_max=max(split_rhat(c["chain"][..., i]) for i in range(x.shape[1])))
-summ["coverage"] = dict(n=len(R), cov90=dict(zip(["fm", "fc", "fmr", "fcr", "Y", "Ip"], ((R > .05) & (R < .95)).mean(0).round(3).tolist())),
-                        cov50=dict(zip(["fm", "fc", "fmr", "fcr", "Y", "Ip"], ((R > .25) & (R < .75)).mean(0).round(3).tolist())))
+lab = ["fm", "fc", "fmr", "fcr", "Y", "Ip"]
+summ["coverage"] = {s: dict(n=len(r), cov90=dict(zip(lab, ((r > .05) & (r < .95)).mean(0).round(3).tolist())),
+                            cov50=dict(zip(lab, ((r > .25) & (r < .75)).mean(0).round(3).tolist()))) for s, r in R.items()}
 json.dump(summ, open("results/summary.json", "w"), indent=1)
 print(json.dumps(summ["coverage"]))

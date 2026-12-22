@@ -47,7 +47,7 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     strategy:
-      matrix: {group: [0, 1]}
+      matrix: {shot: [pf1000, poseidon, dpf78], group: [0, 1]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -56,10 +56,10 @@ jobs:
       - run: |
           rm -rf results/coverage
           pids=""
-          for i in 0 1 2 3; do python scripts/coverage.py $((4 * ${{ matrix.group }} + i)) 25 & pids="$pids $!"; done
+          for i in 0 1 2 3; do python scripts/coverage.py ${{ matrix.shot }} $((4 * ${{ matrix.group }} + i)) 25 & pids="$pids $!"; done
           for p in $pids; do wait $p; done
       - uses: actions/upload-artifact@v4
-        with: {name: "coverage-${{ matrix.group }}", path: results/coverage}
+        with: {name: "coverage-${{ matrix.shot }}-${{ matrix.group }}", path: results/coverage}
   figures:
     needs: [calibrate, coverage]
     runs-on: ubuntu-latest
@@ -75,6 +75,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {pattern: "coverage-*", path: results/coverage, merge-multiple: true}
       - run: python scripts/probe.py
+      - run: python scripts/cn_test.py
       - run: python scripts/figures.py
       - uses: actions/upload-artifact@v4
         with:
