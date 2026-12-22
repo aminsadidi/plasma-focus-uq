@@ -26,7 +26,7 @@ for name, c in STARTS.items():
     r = sample(P, steps, steps // 3)
     o = dict(shot=shot, variant=variant, end=SHOTS[shot].window.get(end, end), start=name, lnp_max=float(r["lnp"].max()), Y=q(r["Y"]),
              Ip=q(r["Ip"]), te=q(r["te"]), fmr=q(r["chain"][..., 2]), fcr=q(r["chain"][..., 3]),
-             kept_over_tau=float(r["kept"] / r["tau"].max()))
+             kept_over_tau=float(r["kept"] / r["tau"].max()), n_stuck=r["n_stuck"])
     out.append(o)
     print(shot, variant, o["end"], name, "lnp %.1f Ip %.3f Y %.2e [%.1e, %.1e] n/tau %.0f" % (o["lnp_max"], o["Ip"][1], o["Y"][1], o["Y"][0], o["Y"][2], o["kept_over_tau"]))
 os.makedirs("results/window", exist_ok=True)

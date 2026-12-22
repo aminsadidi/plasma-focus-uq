@@ -169,9 +169,38 @@ def moves():
 
     emcee's DESnookerMove is NOT used: in version 3.1.6 it does not leave the target distribution
     unchanged. Alone it returns a standard deviation of 0.81 for a unit Gaussian in 7 dimensions,
-    and a 10 % share narrowed our posteriors by about 5 % (see tests/test_sampler.py).
+    and a 10 % share narrows a 14-dimensional Gaussian by 5 % (see tests/test_sampler.py).
     """
     return [(emcee.moves.DEMove(), 0.8), (emcee.moves.DEMove(gamma0=1.0), 0.2)]
+
+
+OUTLIER = 20.0          # log-density units below the ensemble median
+
+
+def stuck(lnp):
+    """Walkers whose median log-density (steps, walkers) is hopelessly below that of the ensemble.
+
+    A 14-dimensional posterior spreads by about 3 units, so a region 20 units lower holds a negligible part
+    of the probability. A walker there is trapped, and would falsely count as 1/44 of the posterior.
+    """
+    m = np.median(lnp, axis=0)
+    return m < np.median(lnp) - OUTLIER
+
+
+def burn_in(s, p, steps, rng, blocks=10):
+    """Burn-in with outlier removal: trapped walkers restart from a healthy one.
+
+    This breaks detailed balance, so it is only done in the first 80 % of the burn-in, which is thrown away.
+    """
+    n = steps // blocks
+    for i in range(blocks):
+        p = s.run_mcmc(p, n).coords
+        bad = stuck(s.get_log_prob()[n // 2:])
+        s.reset()
+        if i < 0.8 * blocks and bad.any():
+            p = p.copy()
+            p[bad] = p[rng.choice(np.flatnonzero(~bad), bad.sum())]
+    return p
 
 
 def sample(prob, n_steps, burn, thin=10, walkers=44, seed=0, pool=None):
@@ -180,13 +209,14 @@ def sample(prob, n_steps, burn, thin=10, walkers=44, seed=0, pool=None):
     p0 = to_walk(prob.start(walkers, rng))
     s = emcee.EnsembleSampler(walkers, len(prob.names), log_prob_walk, args=(prob,), moves=moves(), pool=pool,
                               blobs_dtype=[("Ip", float), ("Y", float), ("te", float)])
-    s.run_mcmc(p0, n_steps)
-    tau = s.get_autocorr_time(tol=0, discard=burn)
-    x = from_walk(s.get_chain(discard=burn, thin=thin))           # (steps, walkers, dim)
-    b = s.get_blobs(discard=burn, thin=thin)
-    lnp = s.get_log_prob(discard=burn, thin=thin) - np.log(x[..., :4]).sum(axis=-1)
+    s.run_mcmc(burn_in(s, p0, burn, rng), n_steps - burn)
+    tau = s.get_autocorr_time(tol=0)
+    x = from_walk(s.get_chain(thin=thin))           # (steps, walkers, dim)
+    b = s.get_blobs(thin=thin)
+    lnp = s.get_log_prob(thin=thin) - np.log(x[..., :4]).sum(axis=-1)
     return dict(names=np.array(prob.names), chain=x, Ip=b["Ip"], Y=b["Y"], te=b["te"],
-                lnp=lnp, tau=tau, acc=s.acceptance_fraction.mean(), kept=n_steps - burn)
+                lnp=lnp, tau=tau, acc=s.acceptance_fraction.mean(), kept=n_steps - burn,
+                n_stuck=int(stuck(s.get_log_prob()).sum()))
 
 
 def split_rhat(x):

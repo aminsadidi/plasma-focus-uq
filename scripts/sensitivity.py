@@ -41,7 +41,7 @@ if __name__ == "__main__":
     q = lambda x: [float("%.4g" % v) for v in np.percentile(x, [5, 50, 95])]
     x = r["chain"]
     o = dict(shot=shot, window=w, case=case, Y=q(r["Y"]), Ip=q(r["Ip"]), fc=q(x[..., 1]), fc_sd=float(x[..., 1].std()), fcr=q(x[..., 3]),
-             A=q(x[..., 1] ** 2 / x[..., 0]), rhat=max(split_rhat(x[..., i]) for i in range(x.shape[-1])))
+             A=q(x[..., 1] ** 2 / x[..., 0]), rhat=max(split_rhat(x[..., i]) for i in range(x.shape[-1])), n_stuck=r["n_stuck"])
     os.makedirs("results/sensitivity", exist_ok=True)
     json.dump(o, open(f"results/sensitivity/{shot}_{w}_{case}.json", "w"), indent=1)
     print("%-9s %-6s %-13s Y %.2e [%.1e, %.1e]  Ip %.3f  fc %.2f  rhat %.3f" % (shot, w, case, o["Y"][1], o["Y"][0], o["Y"][2], o["Ip"][1], o["fc"][1], o["rhat"]), flush=True)

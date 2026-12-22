@@ -38,7 +38,7 @@ jobs:
           case ${{ matrix.shot }} in
             pf1000) T="8.6 8.8 9.2 9.3 9.4 9.5 9.6 9.8";; poseidon) T="2.75 2.82 2.95 3.0 3.1";; dpf78) T="1.60 1.62 1.65 1.66 1.67 1.70 1.76";;
           esac
-          for t in $T short long; do for v in paper code; do echo "${{ matrix.shot }} $t 6000 $v"; done; done | xargs -P4 -L1 python scripts/window.py
+          for t in $T short long; do for v in paper code; do echo "${{ matrix.shot }} $t 10000 $v"; done; done | xargs -P4 -L1 python scripts/window.py
       - run: python scripts/design.py ${{ matrix.shot }}
       - if: matrix.shot == 'pf1000'
         run: python scripts/external_check.py

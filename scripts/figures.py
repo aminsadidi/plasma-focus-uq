@@ -1,4 +1,7 @@
-"""Draw all figures from results/ into figures/."""
+"""Draw all figures from results/ into figures/ (English) or report/figures/ (Persian).
+
+Usage: figures.py [fa]      The Persian set needs the Vazirmatn fonts in report/fonts/.
+"""
 import glob
 import json
 import os
@@ -23,15 +26,34 @@ COND = {"pf1000": "27 kV, 3.5 Torr", "poseidon": "60 kV, 3.8 Torr", "dpf78": "60
 COL = {"short": BLUE, "long": ORANGE}
 C = {os.path.basename(p)[6:-4]: np.load(p) for p in glob.glob("results/chain_*.npz")}
 flat = {t: c["chain"].reshape(-1, len(c["names"])) for t, c in C.items()}
-LAB = lambda s, w: "Fitted to %.3g µs" % SHOTS[s].window[w]
+FA = "fa" in sys.argv[1:]
+LAB = lambda s, w: f"{w} window" if FA else "Fitted to %.3g µs" % SHOTS[s].window[w]
 rng = np.random.default_rng(0)
 
 
+if FA:
+    import figures_fa
+    figures_fa.setup(plt)
+
+
 def save(f, name):
+    if FA:
+        figures_fa.save(f, name)
+        return
     f.tight_layout()
     f.savefig(f"figures/{name}.png", dpi=200, bbox_inches="tight")
     plt.close(f)
 
+
+# 0 -- the phases of the model, PF1000 with the published manual factors
+r = run(SHOTS["pf1000"].dev, *SHOTS["pf1000"].lee, t_stop=11.2e-6)
+f, a = plt.subplots(figsize=(11, 3.9))
+e = [0, r.t_radial * 1e6, r.t_pinch * 1e6, r.t_end * 1e6, 11.2]
+for x0, x1, c_, n in zip(e, e[1:], ("#e8eef6", "#d3e2f6", "#fbd9c8", "#eeeeee"), ("Axial", "Radial", "Pinch", "Expanded column")):
+    a.axvspan(x0, x1, color=c_, lw=0); a.text((x0 + x1) / 2, 2.02, n, ha="center", fontsize=8.5)
+a.plot(r.t * 1e6, r.I / 1e6, color=BLUE, label="Lee model"); a.plot(*load_data("pf1000", 11.2), "o", ms=3, color=INK, label="Measured")
+a.set(xlabel="Time (µs)", ylabel="Total current (MA)", xlim=(0, 11.2), ylim=(0, 2.2)); a.legend(loc="lower center")
+save(f, "fig0_phases")
 
 # 1 -- the two families of solutions and the measured traces
 f, ax = plt.subplots(1, 3, figsize=(13, 4))
@@ -154,13 +176,14 @@ save(f, "fig7_cn")
 f, ax = plt.subplots(1, 3, figsize=(13, 4))
 for a, s in zip(ax, SHOTS):
     W = [o for p in glob.glob(f"results/window/{s}_*_paper.json") for o in json.load(open(p))]
+    W = list({(len(load_data(s, o["end"])[0]), o["start"]): o for o in sorted(W, key=lambda o: -o["end"])}.values())   # one per data set
     t, I = load_data(s, 1.02 * SHOTS[s].window["long"])
     b = a.twinx(); b.plot(t, I, color=INK2, lw=1.2, alpha=.6); b.set_ylim(0, 1.05 * I.max()); b.axis("off")
     dx = 0.004 * SHOTS[s].window["long"]
     for name, c_, m, d_ in (("high-current", BLUE, "o", -dx), ("low-current", ORANGE, "s", dx)):
         P_ = sorted([o for o in W if o["start"] == name], key=lambda o: o["end"])
         x = np.array([o["end"] for o in P_]) + d_; y = np.array([o["Y"] for o in P_])
-        a.vlines(x, y[:, 0], y[:, 2], color=c_, lw=2); a.plot(x, y[:, 1], m, ms=7, color="white", mec=c_, mew=2, label=f"Started at the {name} solution")
+        a.vlines(x, y[:, 0], y[:, 2], color=c_, lw=2); a.plot(x, y[:, 1], m, ms=5.5, color="white", mec=c_, mew=2, label=f"Started at the {name} solution")
     a.set_yscale("log"); e = [o["end"] for o in W]; a.set_xlim(min(e) - .25 * (max(e) - min(e)), max(e) + .1 * (max(e) - min(e)))
     a.set(xlabel="End of the fitted interval (µs)", ylabel="Computed neutron yield", title=NAME[s])
 h, l = ax[0].get_legend_handles_labels()
@@ -186,6 +209,8 @@ for a, s in zip(ax, SHOTS):
 ax[0].set_yticks(range(len(LABS)), LABS.values())
 save(f, "fig9_sensitivity")
 
+if FA:
+    sys.exit()
 summ = {}
 pc = lambda x: [float("%.4g" % v) for v in np.percentile(x, [5, 50, 95])]
 for tag in sorted(C):
@@ -193,14 +218,16 @@ for tag in sorted(C):
     summ[tag] = {k: pc(x[:, i]) for i, k in enumerate(c["names"])}
     summ[tag].update(fc2_over_fm=pc(x[:, 1] ** 2 / x[:, 0]), corr_fm_fc=round(float(np.corrcoef(x[:, 0], x[:, 1])[0, 1]), 3), P_fcr_above_075=float(np.mean(x[:, 3] > .75)),
                      I_sheath_MA=pc(c["Ip"]), t_end_us=pc(c["te"]), Yn=pc(c["Y"]), kept_over_tau=float(c["kept"] / c["tau"].max()),
-                     rhat_max=max(split_rhat(c["chain"][..., i]) for i in range(x.shape[1])))
+                     rhat_max=max(split_rhat(c["chain"][..., i]) for i in range(x.shape[1])), n_stuck=int(c["n_stuck"]))
 lab = ["fm", "fc", "fmr", "fcr", "Y", "Ip"]
 summ["coverage"] = {s: dict(n=len(r), cov90=dict(zip(lab, ((r > .05) & (r < .95)).mean(0).round(3).tolist())),
                             cov50=dict(zip(lab, ((r > .25) & (r < .75)).mean(0).round(3).tolist()))) for s, r in R.items()}
-summ["sensitivity"] = {k: dict(Yn=v["Y"], I_sheath_MA=v["Ip"], fc=v["fc"], fc_sd=round(v["fc_sd"], 4), rhat=round(v["rhat"], 4)) for k, v in sens.items()}
+summ["sensitivity"] = {k: dict(Yn=v["Y"], I_sheath_MA=v["Ip"], fc=v["fc"], fc_sd=round(v["fc_sd"], 4), rhat=round(v["rhat"], 4), n_stuck=v["n_stuck"]) for k, v in sens.items()}
 json.dump(summ, open("results/summary.json", "w"), indent=1)
 print(json.dumps(summ["coverage"]))
 bad = {k: round(v["rhat_max"], 3) for k, v in summ.items() if v.get("rhat_max", 1) > 1.05}
 print("largest R-hat of the main chains: %.3f" % max(v["rhat_max"] for v in summ.values() if "rhat_max" in v))
-if bad:
-    sys.exit(f"chains not converged: {bad}")
+trapped = {k: v["n_stuck"] for k, v in {**summ, **summ["sensitivity"]}.items() if v.get("n_stuck")}
+trapped.update({f: o["n_stuck"] for f in glob.glob("results/window/*.json") for o in json.load(open(f)) if o["n_stuck"]})
+if bad or trapped:
+    sys.exit(f"not converged: R-hat {bad}, trapped walkers {trapped}")
