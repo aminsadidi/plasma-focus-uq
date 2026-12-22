@@ -1,0 +1,36 @@
+"""Synthetic-data test: do 90% credible intervals contain the truth 90% of the time?
+
+Truths are drawn from the same prior that is used for the inference, so exact
+calibration is expected. Usage: coverage.py SHARD N_REPLICATES
+"""
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import numpy as np
+from pfuq.inference import NOISE_PRIOR, Problem, load_data, sample, trace
+from pfuq.model import PF1000
+
+BOX = {"fm": (0.06, 0.25), "fc": (0.55, 0.9), "fmr": (0.1, 0.8), "fcr": (0.55, 0.95)}
+shard, n = int(sys.argv[1]), int(sys.argv[2])
+rng = np.random.default_rng(1000 + shard)
+t, _ = load_data()
+rows = []
+while len(rows) < n:
+    f = [rng.uniform(*BOX[k]) for k in BOX]
+    q = [rng.normal(m, s) for m, s in NOISE_PRIOR.values()]
+    o = trace(PF1000, f, t)
+    if o is None:
+        continue
+    sd, tau, se = np.exp(q)
+    K = sd**2 * np.exp(-np.abs(t[:, None] - t) / tau) + se**2 * np.eye(t.size)
+    I = o[0] + np.linalg.cholesky(K) @ rng.normal(size=t.size)
+    P = Problem(t, I, "disc", box=BOX)
+    r = sample(P, 1600, 600, seed=shard * 1000 + len(rows))
+    x = np.column_stack([r["chain"].reshape(-1, 7)[:, :4], r["Y"].ravel(), r["Ip"].ravel()])
+    truth = np.array(f + [o[1][1], o[1][0] / 1e6])
+    rows.append(np.r_[truth, (x < truth).mean(axis=0)])
+os.makedirs("results/coverage", exist_ok=True)
+np.savetxt(f"results/coverage/shard_{shard}.csv", rows, delimiter=",", fmt="%.6g",
+           header="fm,fc,fmr,fcr,Y,Ip,rank_fm,rank_fc,rank_fmr,rank_fcr,rank_Y,rank_Ip")

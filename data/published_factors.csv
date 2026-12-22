@@ -1,0 +1,8 @@
+# Published Lee-model factors used only to set the width of the optional informative prior.
+# Rows 2-5 were read from search-result abstracts/snippets, not from the full papers: check them before citing.
+machine,fm,fc,fmr,fcr,source
+PF1000,0.14,0.70,0.35,0.70,doi:10.1088/0741-3335/50/6/065012 (full text)
+PF1000,0.13,0.70,0.35,0.65,snippet
+AECS PF-1,0.15,0.70,0.20,0.70,snippet
+unnamed (Yn scaling study),0.06,0.57,0.08,0.51,snippet
+unnamed (D2 waveform fit),0.18,0.70,0.10,0.70,snippet
