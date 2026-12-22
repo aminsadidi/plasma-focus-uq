@@ -170,7 +170,7 @@ save(f, "fig8_window")
 
 # 9 -- sensitivity to our own choices
 LABS = {"baseline": "Baseline", "other_seed": "Other random seed", "wide_box": "Factor limits widened", "circuit_x2": "Circuit priors twice as wide",
-        "circuit_half": "Circuit priors half as wide", "misfit_x3": "Expected misfit ×3", "misfit_third": "Expected misfit ÷3",
+        "circuit_half": "Circuit priors half as wide", "circuit_known": "Circuit exactly known", "misfit_x3": "Expected misfit ×3", "misfit_third": "Expected misfit ÷3",
         "tau_x3": "Correlation time ×3", "tau_third": "Correlation time ÷3"}
 f, ax = plt.subplots(1, 3, figsize=(13, 4.4), sharey=True)
 sens = {}
@@ -197,7 +197,7 @@ for tag in sorted(C):
 lab = ["fm", "fc", "fmr", "fcr", "Y", "Ip"]
 summ["coverage"] = {s: dict(n=len(r), cov90=dict(zip(lab, ((r > .05) & (r < .95)).mean(0).round(3).tolist())),
                             cov50=dict(zip(lab, ((r > .25) & (r < .75)).mean(0).round(3).tolist()))) for s, r in R.items()}
-summ["sensitivity"] = {k: dict(Yn=v["Y"], I_sheath_MA=v["Ip"], rhat=round(v["rhat"], 4)) for k, v in sens.items()}
+summ["sensitivity"] = {k: dict(Yn=v["Y"], I_sheath_MA=v["Ip"], fc=v["fc"], fc_sd=round(v["fc_sd"], 4), rhat=round(v["rhat"], 4)) for k, v in sens.items()}
 json.dump(summ, open("results/summary.json", "w"), indent=1)
 print(json.dumps(summ["coverage"]))
 bad = {k: round(v["rhat_max"], 3) for k, v in summ.items() if v.get("rhat_max", 1) > 1.05}

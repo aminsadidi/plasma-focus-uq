@@ -74,7 +74,7 @@ jobs:
       - run: |
           rm -rf results
           for w in short long; do
-            for c in baseline other_seed wide_box circuit_x2 circuit_half misfit_x3 misfit_third tau_x3 tau_third; do
+            for c in baseline other_seed wide_box circuit_x2 circuit_half circuit_known misfit_x3 misfit_third tau_x3 tau_third; do
               echo "${{ matrix.shot }} $w $c 12000"
             done
           done | xargs -P4 -L1 python scripts/sensitivity.py
