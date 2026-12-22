@@ -1,8 +1,9 @@
 """Five-phase Lee model of a Mather plasma focus in deuterium (SI units).
 
 Equation numbers refer to S. Lee, J. Fusion Energy 33, 319 (2014),
-doi:10.1007/s10894-014-9683-8.  Deviations from the paper are listed in
-docs/model.md; each is marked NOTE below.
+doi:10.1007/s10894-014-9683-8.  variant="paper" follows the published
+equations; variant="code" also applies three undocumented conventions found by comparing
+with the output of the original RADPF spreadsheets (docs/model.md).
 """
 from dataclasses import dataclass, replace
 import math
@@ -14,7 +15,8 @@ MU0 = 4e-7 * math.pi
 KB = 1.380649e-23
 TORR = 133.322
 M_D = 3.3436e-27          # deuteron mass [kg]
-T_GAS = 293.0             # fill-gas temperature [K]
+RHO_TORR = 2.33e-4        # D2 fill density used by the RADPF code [kg/m^3/Torr]
+KAPPA_CODE = 0.338        # pinch line-density factor found in RADPF output, see docs/model.md
 GAMMA = 5.0 / 3.0         # fully ionised deuterium
 OK, NO_PINCH = 0, 1
 
@@ -48,7 +50,7 @@ class Result:
     t_pinch: float         # start of the slow compression [s]
     t_end: float           # end of the pinch [s]
     I_peak: float
-    I_pinch: float         # fcr * I at t_pinch [A]
+    I_pinch: float         # pinch current used for the yield at t_pinch [A]
     r_min: float
     z_max: float
     n_i: float             # mean ion density at the end of the pinch [m^-3]
@@ -83,12 +85,14 @@ def sigmav_ddn(T_keV):
 
 
 @njit(cache=True)
-def _core(L0, C0, r0, b, a, z0, V0, P0, fm, fc, fmr, fcr, t_stop, n_ax, n_rad, tt, II):
+def _core(L0, C0, r0, b, a, z0, V0, P0, fm, fc, fmr, fcr, t_stop, n_ax, n_rad, tt, II,
+          code):
     g = GAMMA
     k = MU0 / (2 * math.pi)
-    N0 = P0 / (KB * T_GAS)            # D2 molecules / m^3
-    rho = N0 * 2 * M_D
+    rho = RHO_TORR * P0 / TORR
+    N0 = rho / (2 * M_D)              # D2 molecules / m^3
     lnc = math.log(b / a)
+    kappa = KAPPA_CODE if code else 1.0
     c = b / a
     out = np.zeros(14)
     nmax = tt.size
@@ -185,7 +189,7 @@ def _core(L0, C0, r0, b, a, z0, V0, P0, fm, fc, fmr, fcr, t_stop, n_ax, n_rad, t
         Q += I * dt; I += dIdt * dt; t += dt
         if I > Ipk:
             Ipk = I
-        if rp <= 0 or I <= 0:
+        if rp <= 0 or rp >= b or I <= 0:             # no implosion
             out[0] = NO_PINCH; out[1] = n; out[5] = Ipk
             return out
         tt[n] = t; II[n] = I; n += 1
@@ -213,17 +217,21 @@ def _core(L0, C0, r0, b, a, z0, V0, P0, fm, fc, fmr, fcr, t_stop, n_ax, n_rad, t
             Vmax = V
         rr += 0.3 * vax * dt; rp += drp * dt; zf += dzf * dt
         Q += I * dt; I += dIdt * dt; t += dt
-        if rp <= 0 or I <= 0:
+        if rp <= 0 or rp >= b or I <= 0:             # no implosion
             out[0] = NO_PINCH; out[1] = n; out[5] = Ipk
             return out
         tt[n] = t; II[n] = I; n += 1
+    if Vmax <= 0:
+        out[0] = NO_PINCH; out[1] = n; out[5] = Ipk
+        return out
     t_pin = t
-    Ip = fcr * I
+    fp = fcr * fcr / fc if code else fcr
+    Ip = fp * I
 
     # ---- 4. slow compression (eqs 38-43, 51, 52); D: Z = 1, line term nil
-    line = 4 * N0 * fmr * a * a                    # 2 (atoms) x 2 (ions+electrons)
+    line = 4 * kappa * N0 * fmr * a * a                    # 2 (atoms) x 2 (ions+electrons)
     TB = MU0 * Ip * Ip / (8 * math.pi ** 2 * KB * line)
-    sds = math.sqrt(g * 2 * KB * TB / M_D)
+    sds = math.sqrt((1.0 if code else g) * 2 * KB * TB / M_D)
     tp = rp / sds
     Yth = 0.0
     tpe = 0.0
@@ -231,9 +239,9 @@ def _core(L0, C0, r0, b, a, z0, V0, P0, fm, fc, fmr, fcr, t_stop, n_ax, n_rad, t
     while tpe < tp:
         if n >= nmax:
             break
-        If = fcr * I
+        If = fp * I
         T = MU0 * If * If / (8 * math.pi ** 2 * KB * line)
-        ni = 2 * N0 * fmr * (a / rp) ** 2
+        ni = 2 * kappa * N0 * fmr * (a / rp) ** 2
         vol = math.pi * rp * rp * zf
         R = 1290 * zf / (math.pi * rp * rp * T ** 1.5)
         dQ = R * If * If - 1.6e-40 * ni * ni * vol * math.sqrt(T)
@@ -254,10 +262,16 @@ def _core(L0, C0, r0, b, a, z0, V0, P0, fm, fc, fmr, fcr, t_stop, n_ax, n_rad, t
         Yth += 0.5 * ni * ni * vol * sigmav_ddn(KB * T / 1.602177e-16) * dtp
         rp += drp * dtp; zf += dzf * dtp
         Q += I * dtp; I += dIdt * dtp; t += dtp; tpe += dtp
-        if rp <= 0.01 * a or I <= 0:                # radiative-collapse cut-off
+        if rp >= b:                                 # column flies apart
+            rp = 0.999 * b
+            break
+        if rp <= 0.01 * a:                          # radiative-collapse cut-off
+            rp = 0.01 * a
+            break
+        if I <= 0:
             break
         tt[n] = t; II[n] = I; n += 1
-    ni = 2 * N0 * fmr * (a / rp) ** 2
+    ni = 2 * kappa * N0 * fmr * (a / rp) ** 2
     # eq 50 without Cn
     Ybt = ni * Ip * Ip * zf * zf * math.log(b / rp) * sigma_ddn(3e-3 * Vmax) / math.sqrt(Vmax)
     out[0] = OK
@@ -283,17 +297,16 @@ def _core(L0, C0, r0, b, a, z0, V0, P0, fm, fc, fmr, fcr, t_stop, n_ax, n_rad, t
     return out
 
 
-# Calibration constant of eq 50, fixed by ONE published computed point: the
-# 13.5 kV PF1000-like machine, Yn = 9.6e9 (Lee & Saw 2008, Table 1).
-# tests/test_model.py checks the other six points.
-CN = 9.978e7
+# Calibration constant of eq 50 for each variant ("paper", "code"), fixed by ONE
+# output of the original code: PF1000 at 27 kV, Yn = 9.296e10 (tests/test_model.py).
+CN = {"paper": 7.94e7, "code": 3.144e8}
 
 
-def run(dev, fm, fc, fmr, fcr, t_stop=12e-6, n_ax=1000, n_rad=1500, cn=None):
+def run(dev, fm, fc, fmr, fcr, t_stop=12e-6, n_ax=1000, n_rad=1500, variant="paper"):
     size = int(2 * t_stop / math.sqrt(dev.L0 * dev.C0) * n_ax) + 60 * n_rad
     tt = np.empty(size); II = np.empty(size)
     o = _core(dev.L0, dev.C0, dev.r0, dev.b, dev.a, dev.z0, dev.V0, dev.P0,
-              fm, fc, fmr, fcr, t_stop, n_ax, n_rad, tt, II)
+              fm, fc, fmr, fcr, t_stop, n_ax, n_rad, tt, II, variant == "code")
     n = int(o[1])
     return Result(o[0] == OK, tt[:n].copy(), II[:n].copy(), *o[2:12],
-                  Y_bt=(CN if cn is None else cn) * o[12], Y_th=o[13])
+                  Y_bt=CN[variant] * o[12], Y_th=o[13])

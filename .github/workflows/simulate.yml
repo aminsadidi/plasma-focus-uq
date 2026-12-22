@@ -19,28 +19,30 @@ jobs:
   calibrate:
     needs: test
     runs-on: ubuntu-latest
+    strategy:
+      matrix: {shot: [pf1000, poseidon, dpf78]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.13", cache: pip}
       - run: pip install -r requirements.txt
-      - name: Four independent chains in parallel
+      - run: rm -rf results
+      - name: Posterior chains (window x variant x prior), four at a time
         run: |
-          python scripts/calibrate.py full 20000 > a.log & p1=$!
-          python scripts/calibrate.py full-lit 20000 > b.log & p2=$!
-          python scripts/calibrate.py full 20000 10 > c.log & p3=$!
-          python scripts/calibrate.py full-lit 20000 10 > d.log & p4=$!
-          for p in $p1 $p2 $p3 $p4; do wait $p; done
-          cat a.log b.log c.log d.log
-      - name: Fitting-window scan
+          for w in short long; do for v in paper code; do for p in flat lit; do
+            echo "${{ matrix.shot }} $w $v $p 20000"
+          done; done; done | xargs -P4 -L1 python scripts/calibrate.py
+      - name: Fitting-window scan from two starting points
         run: |
-          pids=""
-          for t in 8.6 9 9.2 9.4 9.6 10; do python scripts/window.py $t 6000 & pids="$pids $!"; done
-          for p in $pids; do wait $p; done
-      - run: for t in full full_lit full_t10 full_lit_t10; do python scripts/design.py $t; done
-      - run: python scripts/external_check.py
+          case ${{ matrix.shot }} in
+            pf1000) T="8.6 9.2 9.4 9.6";; poseidon) T="2.75 3.0 3.1";; dpf78) T="1.60 1.67 1.70 1.76";;
+          esac
+          for t in $T short long; do for v in paper code; do echo "${{ matrix.shot }} $t 6000 $v"; done; done | xargs -P4 -L1 python scripts/window.py
+      - run: python scripts/design.py ${{ matrix.shot }}
+      - if: matrix.shot == 'pf1000'
+        run: python scripts/external_check.py
       - uses: actions/upload-artifact@v4
-        with: {name: calibration, path: results}
+        with: {name: "calibration-${{ matrix.shot }}", path: results}
   coverage:
     needs: test
     runs-on: ubuntu-latest
@@ -68,10 +70,11 @@ jobs:
       - run: pip install -r requirements.txt
       - run: rm -rf results
       - uses: actions/download-artifact@v4
-        with: {name: calibration, path: results}
+        with: {pattern: "calibration-*", path: results, merge-multiple: true}
       - run: rm -rf results/coverage
       - uses: actions/download-artifact@v4
         with: {pattern: "coverage-*", path: results/coverage, merge-multiple: true}
+      - run: python scripts/probe.py
       - run: python scripts/figures.py
       - uses: actions/upload-artifact@v4
         with:

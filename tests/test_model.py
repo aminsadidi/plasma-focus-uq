@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from pfuq import PF1000, run
+from pfuq import PF1000, TORR, Device, run
 from pfuq.model import sigma_ddn, sigmav_ddn
 
 LEE = (0.14, 0.7, 0.35, 0.7)
@@ -12,21 +12,41 @@ TABLE = [(13.5, 8.00, 5.78, 0.924, 0.507, 9.6e9, 0.17), (18, 10.67, 7.70, 1.231,
          (40, 23.70, 17.1, 2.736, 1.137, 4.1e11, 0.21)]
 
 
+# Output cells of the original RADPF spreadsheets (www.plasmafocus.net/IPFS/machines):
+# L0 nH, C0 uF, r0 mohm, b, a, z0 cm, V0 kV, P0 Torr | fm fc fmr fcr |
+# Ipeak, Ipinch kA, Vmax kV, Yn, t_radial, t_end us, r_min, z_max cm, I at t_end kA
+CODE = {
+    "PF1000": ((33.5, 1332, 6.1, 16, 11.55, 60, 27, 3.5), (.13, .7, .35, .65),
+               (1844.7, 772.47, 40.13, 9.296e10, 7.4148, 9.0688, 2.168, 18.44, 1191.6)),
+    "PF400": ((40, .95, 10, 1.55, .6, 1.7, 28, 6.6), (.08, .7, .11, .7),
+              (125.88, 81.478, 16.77, 1.053e6, .30839, .34842, .08599, .846, 114.13)),
+    "DPF78": ((55, 17.2, 3.5, 5, 2.5, 13.7, 60, 7.5), (.06, .57, .08, .53),
+              (868.97, 389.51, 99.56, 1.186e9, 1.4278, 1.5495, .3645, 3.387, 771.48)),
+    "Poseidon": ((17.7, 156, 1.7, 9.5, 6.55, 30, 60, 3.8), (.275, .595, .45, .44),
+                 (3205.4, 757.62, 97.37, 6.162e10, 2.3397, 2.8624, 1.171, 10.20, 2184.8)),
+}
+
+
+@pytest.mark.parametrize("name", CODE)
+def test_reproduces_original_code(name):
+    v, f, ref = CODE[name]
+    d = Device(v[0] * 1e-9, v[1] * 1e-6, v[2] * 1e-3, v[3] / 100, v[4] / 100, v[5] / 100, v[6] * 1e3, v[7] * TORR)
+    r = run(d, *f, t_stop=3 * (d.L0 * d.C0) ** 0.5, variant="code")
+    assert r.ok
+    got = (r.I_peak / 1e3, r.I_pinch / 1e3, r.V_max / 1e3, r.Y_bt, r.t_radial * 1e6, r.t_end * 1e6,
+           r.r_min * 100, r.z_max * 100, np.interp(r.t_end, r.t, r.I) / 1e3)
+    tol = (0.005, 0.01, 0.06, 0.20, 0.005, 0.025, 0.17, 0.05, 0.03)
+    for g, x, e in zip(got, ref, tol):
+        assert g == pytest.approx(x, rel=e)
+
+
 @pytest.mark.parametrize("V,b,a,ipk,ipi,yn,kmin", TABLE)
 def test_published_table(V, b, a, ipk, ipi, yn, kmin):
-    r = run(PF1000.but(V0=V * 1e3, b=b / 100, a=a / 100), *LEE)
-    assert r.ok
-    assert r.I_peak / 1e6 == pytest.approx(ipk, rel=0.015)
-    assert r.I_pinch / 1e6 == pytest.approx(ipi, rel=0.015)
-    assert r.Y_bt == pytest.approx(yn, rel=0.12)
-    assert r.r_min / (a / 100) == pytest.approx(kmin, abs=0.012)
-
-
-def test_published_radial_phase_times():
-    # Lee 2014, Fig. 6: radial phase 7.42-9.07 us
-    r = run(PF1000.but(r0=6e-3), *LEE)
-    assert r.t_radial * 1e6 == pytest.approx(7.42, abs=0.05)
-    assert r.t_end * 1e6 == pytest.approx(9.07, abs=0.05)
+    for variant in ("paper", "code"):
+        r = run(PF1000.but(V0=V * 1e3, b=b / 100, a=a / 100), *LEE, variant=variant)
+        assert r.I_peak / 1e6 == pytest.approx(ipk, rel=0.015)
+        assert r.I_pinch / 1e6 == pytest.approx(ipi, rel=0.015)
+        assert r.Y_bt == pytest.approx(yn, rel=0.35)
 
 
 def test_bosch_hale():

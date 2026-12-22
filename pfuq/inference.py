@@ -10,27 +10,30 @@ import emcee
 import numpy as np
 from numba import njit
 
-from .model import PF1000, _core
+from .devices import SHOTS
+from .model import CN, _core
 
 FACTORS = ["fm", "fc", "fmr", "fcr"]
-CIRCUIT = ["L0", "r0", "t_off", "gain"]
 NOISE = ["ln_sd", "ln_tau", "ln_se"]
-LABELS = {"L0": "L0 [nH]", "r0": "r0 [mohm]", "t_off": "t_off [us]"}
-
-# mean, sd of the Gaussian priors on the nuisance circuit parameters
-CIRCUIT_PRIOR = {"L0": (33.0, 3.0), "r0": (6.15, 0.6), "t_off": (0.0, 0.05), "gain": (1.0, 0.03)}
 FACTOR_BOX = {"fm": (0.01, 1.0), "fc": (0.3, 1.0), "fmr": (0.01, 1.0), "fcr": (0.3, 1.0)}
 # Optional informative prior: mean and spread of published Lee-model fits
 # (see data/published_factors.csv)
 LIT_PRIOR = {"fm": (0.12, 0.05), "fc": (0.68, 0.07), "fmr": (0.22, 0.13), "fcr": (0.66, 0.08)}
-NOISE_PRIOR = {"ln_sd": (math.log(0.03), 0.8), "ln_tau": (math.log(0.3), 0.7),
-               "ln_se": (math.log(0.01), 0.7)}      # MA, us, MA
+SI = {"L0": 1e-9, "r0": 1e-3, "C0": 1e-6, "z0": 1e-2}
 
 
-def load_data(path="data/pf1000_27kV_3p5Torr.csv", t_max=9.0):
-    t, a, b = np.genfromtxt(path, delimiter=",", comments="#", skip_header=5, unpack=True)
-    k = t <= t_max + 1e-9
-    return t[k], 0.5 * (a + b)[k]
+def noise_prior(I_peak, t_dip):
+    """Misfit about 1.6 % of the peak, correlated over about 3 % of the pulse; reading error 0.5 %."""
+    return {"ln_sd": (math.log(0.0163 * I_peak), 0.8), "ln_tau": (math.log(0.0333 * t_dip), 0.7),
+            "ln_se": (math.log(0.0054 * I_peak), 0.7)}      # MA, us, MA
+
+
+def load_data(name="pf1000", window="short"):
+    """Time [us] and total current [MA] up to the end of a named window, or up to a time in us."""
+    t_max = SHOTS[name].window.get(window, window)
+    t, I = np.loadtxt(SHOTS[name].data, delimiter=",", comments="#", skiprows=4, unpack=True)
+    k = t <= t_max
+    return t[k], I[k] / 1000
 
 
 @njit(cache=True)
@@ -51,16 +54,22 @@ def ou_loglike(t, r, sd, tau, se):
     return ll
 
 
-def trace(dev, f, t_us, n_ax=300, n_rad=400, t_stop=11e-6):
-    """Total current [MA] at t_us, and (I_pinch, Y/Cn, t_end); None if no pinch."""
+def trace(dev, f, t_us, n_ax=300, n_rad=400, t_stop=None, variant="paper"):
+    """Total current [MA] at t_us, and (sheath current at pinch start [A], Y/Cn, t_end [s]).
+
+    None if there is no pinch before t_stop.
+    """
     tt = np.empty(60 * n_rad + 40 * n_ax)
     II = np.empty_like(tt)
+    t_stop = t_stop or 1.7 * math.sqrt(dev.L0 * dev.C0)
+    t_stop = max(t_stop, 1.05e-6 * float(np.max(t_us)))
     o = _core(dev.L0, dev.C0, dev.r0, dev.b, dev.a, dev.z0, dev.V0, dev.P0,
-              *f, t_stop, n_ax, n_rad, tt, II)
+              *f, t_stop, n_ax, n_rad, tt, II, variant == "code")
     if o[0] != 0:
         return None
     n = int(o[1])
-    return np.interp(t_us * 1e-6, tt[:n], II[:n]) * 1e-6, (o[6], o[12], o[4])
+    sheath = o[6] * (f[1] / f[3] if variant == "code" else 1.0)
+    return np.interp(t_us * 1e-6, tt[:n], II[:n]) * 1e-6, (sheath, o[12], o[4])
 
 
 class Problem:
@@ -68,19 +77,20 @@ class Problem:
              'disc'    factors only, correlated model discrepancy
              'full'    factors + circuit nuisances, correlated discrepancy"""
 
-    def __init__(self, t, I, mode="full", dev=PF1000, box=None, lit=False):
-        self.t, self.I, self.mode, self.dev = t, I, mode, dev
+    def __init__(self, t, I, shot="pf1000", mode="full", box=None, lit=False, variant="paper"):
+        self.t, self.I, self.mode, self.variant = t, I, mode, variant
+        self.shot = SHOTS[shot]
         self.box = box or FACTOR_BOX
-        self.lit = lit
-        self.names = FACTORS + (CIRCUIT if mode == "full" else []) + (
-            ["ln_se"] if mode == "iid" else NOISE)
+        circuit = {**self.shot.prior, "gain": (1.0, 0.03)} if mode == "full" else {}
+        noise = noise_prior(I.max(), self.shot.window["short"])
+        if mode == "iid":
+            noise = {"ln_se": noise["ln_se"]}
+        self.gauss = {**circuit, **noise}
+        self.names = FACTORS + list(self.gauss)
+        self.lit = LIT_PRIOR if lit else {}
 
-    def split(self, p):
-        d = dict(zip(self.names, p))
-        dev = self.dev
-        if self.mode == "full":
-            dev = dev.but(L0=d["L0"] * 1e-9, r0=d["r0"] * 1e-3)
-        return d, dev
+    def device(self, d):
+        return self.shot.dev.but(**{k: d[k] * u for k, u in SI.items() if k in d})
 
     def log_prior(self, d):
         lp = 0.0
@@ -88,22 +98,21 @@ class Problem:
             lo, hi = self.box[k]
             if not lo < d[k] < hi:
                 return -np.inf
-        for pri in (CIRCUIT_PRIOR, NOISE_PRIOR) + ((LIT_PRIOR,) if self.lit else ()):
+        for pri in (self.gauss, self.lit):
             for k, (m, s) in pri.items():
-                if k in d:
-                    lp -= 0.5 * ((d[k] - m) / s) ** 2
-        if d.get("L0", 1) <= 0 or d.get("r0", 1) <= 0:
+                lp -= 0.5 * ((d[k] - m) / s) ** 2
+        if any(d.get(k, 1) <= 0 for k in SI):
             return -np.inf
         return lp
 
     def __call__(self, p):
-        """log posterior and blobs (I_pinch [MA], beam-target yield / Cn, t_end [us])."""
+        """log posterior and blobs (sheath current at pinch start [MA], yield, end of pinch [us])."""
         bad = (-np.inf, np.nan, np.nan, np.nan)
-        d, dev = self.split(p)
+        d = dict(zip(self.names, p))
         lp = self.log_prior(d)
         if not np.isfinite(lp):
             return bad
-        out = trace(dev, p[:4], self.t - d.get("t_off", 0.0))
+        out = trace(self.device(d), p[:4], self.t - d.get("t_off", 0.0), variant=self.variant)
         if out is None:
             return bad
         r = self.I - d.get("gain", 1.0) * out[0]
@@ -112,15 +121,14 @@ class Problem:
         ll = ou_loglike(self.t, r, sd, tau, math.exp(d["ln_se"]))
         if not np.isfinite(ll):
             return bad
-        return lp + ll, out[1][0] / 1e6, out[1][1], out[1][2] * 1e6
+        return lp + ll, out[1][0] / 1e6, CN[self.variant] * out[1][1], out[1][2] * 1e6
 
-    def start(self, n, rng, centre=(0.14, 0.7, 0.35, 0.7)):
-        c = dict(zip(FACTORS, centre))
+    def start(self, n, rng, centre=None):
+        c = dict(zip(FACTORS, centre or self.shot.lee))
         s = dict.fromkeys(FACTORS, 0.0)
-        s.update(fm=0.02, fc=0.03, fmr=0.05, fcr=0.03)
-        for pri in (CIRCUIT_PRIOR, NOISE_PRIOR):
-            for k, (m, sd) in pri.items():
-                c[k], s[k] = m, 0.3 * sd
+        s.update({k: 0.1 * c[k] for k in FACTORS})
+        for k, (m, sd) in self.gauss.items():
+            c[k], s[k] = m, 0.3 * sd
         out = []
         while len(out) < n:
             p = np.array([rng.normal(c[k], s[k]) for k in self.names])
@@ -133,7 +141,8 @@ def sample(prob, n_steps, burn, thin=10, walkers=44, seed=0, pool=None):
     rng = np.random.default_rng(seed)
     np.random.seed(seed)
     p0 = prob.start(walkers, rng)
-    mv = [(emcee.moves.DEMove(), 0.8), (emcee.moves.DESnookerMove(), 0.2)]
+    # the gamma = 1 move lets walkers jump between separate solutions
+    mv = [(emcee.moves.DEMove(), 0.7), (emcee.moves.DESnookerMove(), 0.1), (emcee.moves.DEMove(gamma0=1.0), 0.2)]
     s = emcee.EnsembleSampler(walkers, len(prob.names), prob, moves=mv, pool=pool,
                               blobs_dtype=[("Ip", float), ("Y", float), ("te", float)])
     s.run_mcmc(p0, n_steps)
