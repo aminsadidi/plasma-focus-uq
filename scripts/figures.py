@@ -136,7 +136,7 @@ for a, (s, r) in zip(ax, R.items()):
 save(f, "fig5_coverage")
 
 # 7 -- one yield constant for all machines?
-K = json.load(open("results/cn_test.json"))
+K = json.load(open("results/yield_constant.json"))
 f, ax = plt.subplots(1, 2, figsize=(10.5, 4), sharey=True)
 for a, var, ti in zip(ax, ("paper", "code"), ("Published equations", "Original-code conventions")):
     rows = [(K[f"poseidon_{w}_{var}"], INK, f"Poseidon, {l}") for w, l in (("short", "short fit"), ("long", "long fit"))]

@@ -48,6 +48,6 @@ for var in ("paper", "code"):
             z = need[:, b][np.isfinite(need[:, b])]
             r = z - rng.permutation(np.r_[k["short"], k["long"]])[:len(z)]     # both Poseidon windows, equal weight
             out[f"pf1000_{w}_{var}_{s[0]}"] = dict(k=q(z), ratio_to_poseidon=q(r), P_ratio_below_1=float(np.mean(r < 0)))
-json.dump(out, open("results/cn_test.json", "w"), indent=1)
+json.dump(out, open("results/yield_constant.json", "w"), indent=1)
 for n, v in out.items():
     print(n, v)
