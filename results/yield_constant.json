@@ -1,0 +1,231 @@
+{
+ "scatter_factor": 1.5,
+ "poseidon_short_paper": [
+  0.536,
+  1.32,
+  3.05
+ ],
+ "poseidon_long_paper": [
+  0.823,
+  1.77,
+  3.83
+ ],
+ "pf1000_short_paper_8584": {
+  "k": [
+   1.44,
+   3.38,
+   10.5
+  ],
+  "ratio_to_poseidon": [
+   0.663,
+   2.29,
+   9.32
+  ],
+  "P_ratio_below_1": 0.13425
+ },
+ "pf1000_short_paper_8479": {
+  "k": [
+   0.516,
+   1.21,
+   3.49
+  ],
+  "ratio_to_poseidon": [
+   0.244,
+   0.803,
+   3.22
+  ],
+  "P_ratio_below_1": 0.60175
+ },
+ "pf1000_short_paper_8406": {
+  "k": [
+   0.442,
+   1.04,
+   3.13
+  ],
+  "ratio_to_poseidon": [
+   0.211,
+   0.695,
+   2.86
+  ],
+  "P_ratio_below_1": 0.67325
+ },
+ "pf1000_short_paper_8466": {
+  "k": [
+   0.000674,
+   0.00158,
+   0.00448
+  ],
+  "ratio_to_poseidon": [
+   0.000319,
+   0.00104,
+   0.00408
+  ],
+  "P_ratio_below_1": 1.0
+ },
+ "pf1000_long_paper_8584": {
+  "k": [
+   16.3,
+   46.6,
+   127.0
+  ],
+  "ratio_to_poseidon": [
+   7.96,
+   30.8,
+   114.0
+  ],
+  "P_ratio_below_1": 0.0
+ },
+ "pf1000_long_paper_8479": {
+  "k": [
+   5.26,
+   15.0,
+   41.5
+  ],
+  "ratio_to_poseidon": [
+   2.64,
+   9.71,
+   37.0
+  ],
+  "P_ratio_below_1": 0.0025
+ },
+ "pf1000_long_paper_8406": {
+  "k": [
+   4.73,
+   13.2,
+   34.7
+  ],
+  "ratio_to_poseidon": [
+   2.25,
+   8.48,
+   31.7
+  ],
+  "P_ratio_below_1": 0.00525
+ },
+ "pf1000_long_paper_8466": {
+  "k": [
+   0.00717,
+   0.0201,
+   0.0546
+  ],
+  "ratio_to_poseidon": [
+   0.00344,
+   0.0132,
+   0.0491
+  ],
+  "P_ratio_below_1": 1.0
+ },
+ "poseidon_short_code": [
+  0.472,
+  1.27,
+  3.14
+ ],
+ "poseidon_long_code": [
+  1.01,
+  2.35,
+  5.48
+ ],
+ "pf1000_short_code_8584": {
+  "k": [
+   0.752,
+   2.1,
+   8.02
+  ],
+  "ratio_to_poseidon": [
+   0.273,
+   1.23,
+   6.63
+  ],
+  "P_ratio_below_1": 0.408
+ },
+ "pf1000_short_code_8479": {
+  "k": [
+   0.25,
+   0.7,
+   2.73
+  ],
+  "ratio_to_poseidon": [
+   0.0943,
+   0.414,
+   2.24
+  ],
+  "P_ratio_below_1": 0.81525
+ },
+ "pf1000_short_code_8406": {
+  "k": [
+   0.221,
+   0.619,
+   2.37
+  ],
+  "ratio_to_poseidon": [
+   0.0839,
+   0.363,
+   1.99
+  ],
+  "P_ratio_below_1": 0.847
+ },
+ "pf1000_short_code_8466": {
+  "k": [
+   0.000333,
+   0.000923,
+   0.00359
+  ],
+  "ratio_to_poseidon": [
+   0.00013,
+   0.000557,
+   0.00304
+  ],
+  "P_ratio_below_1": 1.0
+ },
+ "pf1000_long_code_8584": {
+  "k": [
+   15.6,
+   50.1,
+   161.0
+  ],
+  "ratio_to_poseidon": [
+   6.11,
+   29.6,
+   148.0
+  ],
+  "P_ratio_below_1": 0.00025
+ },
+ "pf1000_long_code_8479": {
+  "k": [
+   5.27,
+   16.4,
+   51.6
+  ],
+  "ratio_to_poseidon": [
+   2.08,
+   9.33,
+   45.2
+  ],
+  "P_ratio_below_1": 0.007
+ },
+ "pf1000_long_code_8406": {
+  "k": [
+   4.52,
+   14.4,
+   46.3
+  ],
+  "ratio_to_poseidon": [
+   1.78,
+   8.07,
+   39.5
+  ],
+  "P_ratio_below_1": 0.00925
+ },
+ "pf1000_long_code_8466": {
+  "k": [
+   0.00671,
+   0.0214,
+   0.0712
+  ],
+  "ratio_to_poseidon": [
+   0.0027,
+   0.0128,
+   0.0636
+  ],
+  "P_ratio_below_1": 1.0
+ }
+}
