@@ -1,0 +1,86 @@
+% ظاهر گزارش: رنگ‌ها، قلم، سرصفحه، تیترها، جدول‌ها و کادرها
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{pfreport}[2026/12/22 Plasma focus report style]
+\RequirePackage[a4paper,top=2.7cm,bottom=2.5cm,left=2.4cm,right=2.4cm,headheight=16pt]{geometry}
+\RequirePackage{amsmath,amssymb,bm}
+\RequirePackage{graphicx,xcolor,colortbl,booktabs,array,multirow,tabularx}
+\RequirePackage{enumitem,float,placeins,needspace,etoolbox}
+\RequirePackage{tikz}
+\usetikzlibrary{calc,arrows.meta,positioning,decorations.pathmorphing}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{titlesec,titletoc,fancyhdr,caption}
+\RequirePackage{setspace}
+\definecolor{navy}{HTML}{14304F}
+\definecolor{blu}{HTML}{2A7BDE}
+\definecolor{ora}{HTML}{E8692C}
+\definecolor{mist}{HTML}{F2F6FB}
+\definecolor{line}{HTML}{C9D6E6}
+\definecolor{ink}{HTML}{1D2733}
+\definecolor{soft}{HTML}{5B6B7D}
+\RequirePackage[colorlinks=true,linkcolor=navy,citecolor=blu,urlcolor=blu,bookmarksnumbered=true]{hyperref}
+\RequirePackage{xepersian}
+
+% ---------- قلم
+\settextfont[Path=fonts/,Extension=.ttf,UprightFont=*-Regular,BoldFont=*-Bold,ItalicFont=*-Medium,BoldItalicFont=*-Bold]{Vazirmatn}
+\setlatintextfont[Path=fonts/,Extension=.ttf,UprightFont=*-Regular,BoldFont=*-Bold,ItalicFont=*-Medium,BoldItalicFont=*-Bold]{Vazirmatn}
+\defpersianfont\semib[Path=fonts/,Extension=.ttf]{Vazirmatn-SemiBold}
+\defpersianfont\lightf[Path=fonts/,Extension=.ttf]{Vazirmatn-Light}
+\color{ink}
+\setstretch{1.42}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt plus 1pt minus 1pt}
+\emergencystretch=2em
+\clubpenalty=9000 \widowpenalty=9000
+\setlist{itemsep=2pt,topsep=2pt,parsep=2pt}
+\renewcommand{\labelitemi}{\textcolor{ora}{\small$\bullet$}}
+\renewcommand{\textfraction}{0.08}\renewcommand{\topfraction}{0.92}\renewcommand{\bottomfraction}{0.85}\renewcommand{\floatpagefraction}{0.8}
+\setlength{\textfloatsep}{16pt plus 3pt minus 3pt}\setlength{\intextsep}{14pt plus 3pt minus 3pt}
+\allowdisplaybreaks
+
+% ---------- تیترها
+\SepMark{-}
+\setcounter{tocdepth}{2}\setcounter{secnumdepth}{2}
+\titleformat{\section}{\Large\bfseries\color{navy}}{\tcbox[on line,colback=navy,colframe=navy,coltext=white,arc=3pt,boxrule=0pt,left=5pt,right=5pt,top=2pt,bottom=2pt,boxsep=1pt]{\thesection}}{10pt}{}[\vspace{2pt}{\color{line}\titlerule[1pt]}]
+\titleformat{\subsection}{\large\bfseries\color{navy}}{\textcolor{ora}{\thesubsection}}{8pt}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{blu}}{}{0pt}{}
+\titlespacing*{\section}{0pt}{22pt plus 4pt}{10pt}
+\titlespacing*{\subsection}{0pt}{14pt plus 3pt}{4pt}
+\pretocmd{\section}{\FloatBarrier\needspace{11\baselineskip}}{}{}
+\pretocmd{\subsection}{\needspace{6\baselineskip}}{}{}
+
+% ---------- سرصفحه
+\pagestyle{fancy}\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\newcommand{\headtext}{}
+\fancyhead[C]{\small\color{soft}\headtext\hfill\nouppercase{\leftmark}\\[-5pt]{\color{line}\rule{\textwidth}{0.6pt}}}
+\fancyfoot[C]{\small\color{navy}\bfseries\thepage}
+\renewcommand{\sectionmark}[1]{\markboth{#1}{}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\small\color{navy}\bfseries\thepage}}
+
+% ---------- زیرنویس شکل و جدول
+\captionsetup{font={small},labelfont={bf,color=navy},textfont={color=soft},labelsep=colon,justification=centering,margin=6pt,skip=7pt}
+
+% ---------- جدول
+\renewcommand{\arraystretch}{1.55}
+\newcommand{\hd}[1]{\textcolor{white}{\bfseries #1}}
+\newcommand{\hrow}{\rowcolor{navy}}
+\newcommand{\zrow}{\rowcolor{mist}}
+\newcommand{\lastline}{\arrayrulecolor{navy}\hline\arrayrulecolor{black}}
+
+% ---------- کادرها
+\newtcolorbox{keybox}[1]{enhanced,colback=mist,colframe=mist,coltitle=navy,fonttitle=\bfseries,title={#1},attach title to upper={\par\vspace{2pt}},
+  boxrule=0pt,arc=4pt,borderline east={3.5pt}{0pt}{ora},left=12pt,right=14pt,top=8pt,bottom=8pt,before skip=10pt,after skip=12pt}
+\newtcolorbox{statcard}[1][navy]{enhanced,colback=white,colframe=line,boxrule=0.8pt,arc=5pt,borderline north={3pt}{0pt}{#1},
+  left=4pt,right=4pt,top=9pt,bottom=6pt,halign=center,valign=center,height=3.5cm}
+
+\newcommand{\cardnum}[2]{{\LARGE\bfseries\textcolor{#1}{#2}\par}\vspace{3pt}}
+
+% ---------- میان‌برها
+\newcommand{\e}[2]{\lr{#1×۱۰\textsuperscript{#2}}}      % عدد علمی: \e{۲٫۵}{۱۱}
+\newcommand{\dev}[1]{\lr{#1}}
+\newcommand{\unit}[1]{\lr{#1}}
+
+% ---------- فهرست مطالب فشرده در یک صفحه
+\makeatletter
+\newcommand{\compacttoc}{{\setstretch{1.12}\setlength{\parskip}{1pt}\patchcmd{\l@section}{1.0em}{0.55em}{}{}\let\oldaddv\addvspace\def\addvspace##1{\oldaddv{7pt}}\tableofcontents}}
+\makeatother

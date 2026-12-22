@@ -42,14 +42,20 @@ the numbers**, not read from the program's source:
 - the small-disturbance speed that sets the pinch duration has no factor γ.
 
 `variant="paper"` uses the published equations, `variant="code"` adds the three conventions. With "code", the largest
-differences from the four spreadsheets are: peak current 0.5 %, pinch current 1 %, timing 2.5 %, voltage 6 %, pinch radius
+differences from the spreadsheets are: peak current 0.5 %, pinch current 1 %, timing 2.5 %, voltage 6 %, pinch radius
 17 %, yield 20 % (limits enforced in `tests/test_model.py`). All fits are done with both variants.
+A fifth spreadsheet (UNU/ICTP PFF, 13.5 kV, 3 Torr D₂) was opened only after the conventions and C_n had been fixed. It is a
+blind check: peak and pinch current agree within 0.2 %, timing within 0.1 %, voltage within 1.5 %, yield within 16 %.
 In the results "I_sheath" is always f_cr · I at the start of the pinch, the quantity a magnetic probe would measure.
 
 ## Statistical model
 
 I_obs(t) = gain · I_model(t − t_off) + d(t) + e, where d is an Ornstein–Uhlenbeck process (systematic misfit) and e is
-independent reading error. Its likelihood is evaluated exactly with a Kalman filter. Sampling: `emcee`, differential-evolution moves.
+independent reading error. Its likelihood is evaluated exactly with a Kalman filter. Sampling: `emcee`, differential-evolution moves (not the snooker move, which in
+emcee 3.1.6 does not preserve the target distribution; see `tests/test_sampler.py`), in the
+coordinates ln(f_c²/f_m), ln f_c, ln f_mr, ln(f_cr²/f_mr) with the Jacobian included. During the first 80 % of the burn-in a walker whose
+median log-density is more than 20 below that of the ensemble is restarted from a healthy one; the run fails if any such
+walker remains in the kept part. Tests cover this, the moves, the Jacobian against finite differences, and recovery of the prior when the likelihood is flat.
 
 | Parameter | Prior |
 |---|---|
@@ -70,6 +76,13 @@ not independent of earlier work on the same trace. For DPF78 the prior covers bo
 Half of the walkers start at a high-current solution and half at a low-current one, and one move type lets them jump between
 the two. `scripts/window.py` repeats the fit from each start separately.
 
-The widths of the circuit priors are our judgement, not published uncertainties. The "literature" prior adds
-f_m 0.12 ± 0.05, f_c 0.68 ± 0.07, f_mr 0.22 ± 0.13, f_cr 0.66 ± 0.08 (see `data/published_factors.csv`; some rows
-there still have to be checked against the full papers).
+The widths of the circuit priors are our judgement, not published uncertainties; `scripts/sensitivity.py` doubles and halves
+them. The "literature" prior adds f_m 0.085 ± 0.045, f_c 0.70 ± 0.07, f_mr 0.165 ± 0.07, f_cr 0.715 ± 0.08. It comes from
+nine published manual fits of other devices (`data/published_factors.csv`); the three devices analysed here are excluded.
+Most of these fits keep f_c at 0.7 by habit, so the prior describes common practice, not nine independent measurements.
+
+## Numerical accuracy
+
+The fits use 300 axial and 400 radial steps per characteristic time. Against a grid ten times finer, for 720 posterior draws
+over all devices, windows and variants, the trace differs by less than 0.1 % of the peak current, the sheath current by about 0.1 %, and the
+yield by 2 % (3 % at most). This is far below the statistical intervals.
