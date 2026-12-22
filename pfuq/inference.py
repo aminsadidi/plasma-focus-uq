@@ -16,9 +16,10 @@ from .model import CN, _core
 FACTORS = ["fm", "fc", "fmr", "fcr"]
 NOISE = ["ln_sd", "ln_tau", "ln_se"]
 FACTOR_BOX = {"fm": (0.01, 1.0), "fc": (0.3, 1.0), "fmr": (0.01, 1.0), "fcr": (0.3, 1.0)}
-# Optional informative prior: mean and spread of published Lee-model fits
-# (see data/published_factors.csv)
-LIT_PRIOR = {"fm": (0.12, 0.05), "fc": (0.68, 0.07), "fmr": (0.22, 0.13), "fcr": (0.66, 0.08)}
+# Optional informative prior: mean of nine published manual fits of OTHER devices
+# (data/published_factors.csv, used = 1). Widths are the sample scatter, enlarged for fc, fmr
+# and fcr because most authors keep fc near 0.7 by habit and large machines may differ.
+LIT_PRIOR = {"fm": (0.085, 0.045), "fc": (0.70, 0.07), "fmr": (0.165, 0.07), "fcr": (0.715, 0.08)}
 SI = {"L0": 1e-9, "r0": 1e-3, "C0": 1e-6, "z0": 1e-2}
 
 
@@ -137,21 +138,47 @@ class Problem:
         return np.array(out)
 
 
+def to_walk(p):
+    """Sampling coordinates: ln(fc^2/fm), ln fc, ln fmr, ln(fcr^2/fmr), rest unchanged.
+
+    The data constrain the two ratios, so the posterior is much less curved here and the
+    autocorrelation time is two to three times shorter than in the factors themselves.
+    """
+    q = np.array(p, dtype=float)
+    fm, fc, fmr, fcr = np.moveaxis(q[..., :4].copy(), -1, 0)
+    q[..., 0], q[..., 1], q[..., 2], q[..., 3] = np.log(fc**2 / fm), np.log(fc), np.log(fmr), np.log(fcr**2 / fmr)
+    return q
+
+
+def from_walk(q):
+    p = np.array(q, dtype=float)
+    A, lfc, lfmr, B = np.moveaxis(p[..., :4].copy(), -1, 0)
+    p[..., 0], p[..., 1], p[..., 2], p[..., 3] = np.exp(2 * lfc - A), np.exp(lfc), np.exp(lfmr), np.exp((B + lfmr) / 2)
+    return p
+
+
+def log_prob_walk(q, prob):
+    """Posterior density in the sampling coordinates (|dp/dq| is proportional to fm fc fmr fcr)."""
+    p = from_walk(q)
+    r = prob(p)
+    return (r[0] + float(np.log(p[:4]).sum()),) + tuple(r[1:])
+
+
 def sample(prob, n_steps, burn, thin=10, walkers=44, seed=0, pool=None):
     rng = np.random.default_rng(seed)
     np.random.seed(seed)
-    p0 = prob.start(walkers, rng)
+    p0 = to_walk(prob.start(walkers, rng))
     # the gamma = 1 move lets walkers jump between separate solutions
     mv = [(emcee.moves.DEMove(), 0.7), (emcee.moves.DESnookerMove(), 0.1), (emcee.moves.DEMove(gamma0=1.0), 0.2)]
-    s = emcee.EnsembleSampler(walkers, len(prob.names), prob, moves=mv, pool=pool,
+    s = emcee.EnsembleSampler(walkers, len(prob.names), log_prob_walk, args=(prob,), moves=mv, pool=pool,
                               blobs_dtype=[("Ip", float), ("Y", float), ("te", float)])
     s.run_mcmc(p0, n_steps)
     tau = s.get_autocorr_time(tol=0, discard=burn)
-    x = s.get_chain(discard=burn, thin=thin)           # (steps, walkers, dim)
+    x = from_walk(s.get_chain(discard=burn, thin=thin))           # (steps, walkers, dim)
     b = s.get_blobs(discard=burn, thin=thin)
+    lnp = s.get_log_prob(discard=burn, thin=thin) - np.log(x[..., :4]).sum(axis=-1)
     return dict(names=np.array(prob.names), chain=x, Ip=b["Ip"], Y=b["Y"], te=b["te"],
-                lnp=s.get_log_prob(discard=burn, thin=thin), tau=tau,
-                acc=s.acceptance_fraction.mean(), kept=n_steps - burn)
+                lnp=lnp, tau=tau, acc=s.acceptance_fraction.mean(), kept=n_steps - burn)
 
 
 def split_rhat(x):

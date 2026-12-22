@@ -15,6 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.13", cache: pip}
       - run: pip install -r requirements.txt
+      - run: ruff check --select F,E9 .
       - run: python -m pytest -v
   calibrate:
     needs: test
@@ -35,7 +36,7 @@ jobs:
       - name: Fitting-window scan from two starting points
         run: |
           case ${{ matrix.shot }} in
-            pf1000) T="8.6 9.2 9.4 9.6";; poseidon) T="2.75 3.0 3.1";; dpf78) T="1.60 1.67 1.70 1.76";;
+            pf1000) T="8.6 8.8 9.2 9.3 9.4 9.5 9.6 9.8";; poseidon) T="2.75 2.82 2.95 3.0 3.1";; dpf78) T="1.60 1.62 1.65 1.66 1.67 1.70 1.76";;
           esac
           for t in $T short long; do for v in paper code; do echo "${{ matrix.shot }} $t 6000 $v"; done; done | xargs -P4 -L1 python scripts/window.py
       - run: python scripts/design.py ${{ matrix.shot }}
@@ -60,8 +61,27 @@ jobs:
           for p in $pids; do wait $p; done
       - uses: actions/upload-artifact@v4
         with: {name: "coverage-${{ matrix.shot }}-${{ matrix.group }}", path: results/coverage}
+  sensitivity:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: {shot: [pf1000, poseidon, dpf78]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13", cache: pip}
+      - run: pip install -r requirements.txt
+      - run: |
+          rm -rf results
+          for w in short long; do
+            for c in baseline other_seed wide_box circuit_x2 circuit_half misfit_x3 misfit_third tau_x3 tau_third; do
+              echo "${{ matrix.shot }} $w $c 12000"
+            done
+          done | xargs -P4 -L1 python scripts/sensitivity.py
+      - uses: actions/upload-artifact@v4
+        with: {name: "sensitivity-${{ matrix.shot }}", path: results/sensitivity}
   figures:
-    needs: [calibrate, coverage]
+    needs: [calibrate, coverage, sensitivity]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -74,6 +94,8 @@ jobs:
       - run: rm -rf results/coverage
       - uses: actions/download-artifact@v4
         with: {pattern: "coverage-*", path: results/coverage, merge-multiple: true}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "sensitivity-*", path: results/sensitivity, merge-multiple: true}
       - run: python scripts/probe.py
       - run: python scripts/yield_constant.py
       - run: python scripts/figures.py

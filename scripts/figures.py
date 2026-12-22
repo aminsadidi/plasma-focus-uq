@@ -29,7 +29,7 @@ rng = np.random.default_rng(0)
 
 def save(f, name):
     f.tight_layout()
-    f.savefig(f"figures/{name}.png", dpi=200)
+    f.savefig(f"figures/{name}.png", dpi=200, bbox_inches="tight")
     plt.close(f)
 
 
@@ -150,6 +150,42 @@ for a, var, ti in zip(ax, ("paper", "code"), ("Published equations", "Original-c
     a.set(title=ti, xlabel="Factor by which Cn must be multiplied\nto match the measured yield")
 save(f, "fig7_cn")
 
+# 8 -- where the fit ends decides which solution is found
+f, ax = plt.subplots(1, 3, figsize=(13, 4))
+for a, s in zip(ax, SHOTS):
+    W = [o for p in glob.glob(f"results/window/{s}_*_paper.json") for o in json.load(open(p))]
+    t, I = load_data(s, 1.02 * SHOTS[s].window["long"])
+    b = a.twinx(); b.plot(t, I, color=INK2, lw=1.2, alpha=.6); b.set_ylim(0, 1.05 * I.max()); b.axis("off")
+    dx = 0.004 * SHOTS[s].window["long"]
+    for name, c_, m, d_ in (("high-current", BLUE, "o", -dx), ("low-current", ORANGE, "s", dx)):
+        P_ = sorted([o for o in W if o["start"] == name], key=lambda o: o["end"])
+        x = np.array([o["end"] for o in P_]) + d_; y = np.array([o["Y"] for o in P_])
+        a.vlines(x, y[:, 0], y[:, 2], color=c_, lw=2); a.plot(x, y[:, 1], m, ms=7, color="white", mec=c_, mew=2, label=f"Started at the {name} solution")
+    a.set_yscale("log"); e = [o["end"] for o in W]; a.set_xlim(min(e) - .25 * (max(e) - min(e)), max(e) + .1 * (max(e) - min(e)))
+    a.set(xlabel="End of the fitted interval (µs)", ylabel="Computed neutron yield", title=NAME[s])
+h, l = ax[0].get_legend_handles_labels()
+h.append(plt.Line2D([], [], color=INK2, lw=1.2, alpha=.6)); l.append("Measured current (own scale)")
+f.legend(h, l, loc="upper center", ncols=3, bbox_to_anchor=(.5, 1.07))
+save(f, "fig8_window")
+
+# 9 -- sensitivity to our own choices
+LABS = {"baseline": "Baseline", "other_seed": "Other random seed", "wide_box": "Factor limits widened", "circuit_x2": "Circuit priors twice as wide",
+        "circuit_half": "Circuit priors half as wide", "misfit_x3": "Expected misfit ×3", "misfit_third": "Expected misfit ÷3",
+        "tau_x3": "Correlation time ×3", "tau_third": "Correlation time ÷3"}
+f, ax = plt.subplots(1, 3, figsize=(13, 4.4), sharey=True)
+sens = {}
+for a, s in zip(ax, SHOTS):
+    for w in ("short", "long"):
+        for n, k in enumerate(LABS):
+            o = json.load(open(f"results/sensitivity/{s}_{w}_{k}.json")); sens[f"{s}_{w}_{k}"] = o
+            y, m = o["Y"], n + (-.14 if w == "short" else .14)
+            a.plot([y[0], y[2]], [m, m], color=COL[w], lw=2, label=LAB(s, w) if n == 0 else None); a.plot(y[1], m, "o", ms=6, color="white", mec=COL[w], mew=1.8)
+    a.set_xscale("log"); a.grid(axis="y", visible=False); a.set(title=NAME[s], xlabel="Computed neutron yield per shot")
+    a.set_ylim(len(LABS) - .4, -1.6); a.legend(loc="upper left", fontsize=8.5, ncols=2)
+    if s == "poseidon": a.set_xlim(8e9, 1.1e12)
+ax[0].set_yticks(range(len(LABS)), LABS.values())
+save(f, "fig9_sensitivity")
+
 summ = {}
 pc = lambda x: [float("%.4g" % v) for v in np.percentile(x, [5, 50, 95])]
 for tag in sorted(C):
@@ -161,5 +197,10 @@ for tag in sorted(C):
 lab = ["fm", "fc", "fmr", "fcr", "Y", "Ip"]
 summ["coverage"] = {s: dict(n=len(r), cov90=dict(zip(lab, ((r > .05) & (r < .95)).mean(0).round(3).tolist())),
                             cov50=dict(zip(lab, ((r > .25) & (r < .75)).mean(0).round(3).tolist()))) for s, r in R.items()}
+summ["sensitivity"] = {k: dict(Yn=v["Y"], I_sheath_MA=v["Ip"], rhat=round(v["rhat"], 4)) for k, v in sens.items()}
 json.dump(summ, open("results/summary.json", "w"), indent=1)
 print(json.dumps(summ["coverage"]))
+bad = {k: round(v["rhat_max"], 3) for k, v in summ.items() if v.get("rhat_max", 1) > 1.05}
+print("largest R-hat of the main chains: %.3f" % max(v["rhat_max"] for v in summ.values() if "rhat_max" in v))
+if bad:
+    sys.exit(f"chains not converged: {bad}")

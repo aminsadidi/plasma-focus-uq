@@ -1,7 +1,9 @@
 import numpy as np
+import pytest
 from scipy.stats import multivariate_normal
 
-from pfuq.inference import Problem, load_data, ou_loglike
+from pfuq.devices import SHOTS
+from pfuq.inference import Problem, from_walk, load_data, ou_loglike, sample, to_walk, trace
 
 
 def test_ou_likelihood_matches_dense_gaussian():
@@ -58,3 +60,39 @@ def test_random_draws_never_raise():
                 p = [rng.uniform(*P.box[k]) for k in P.box] + [rng.normal(m, 1.5 * s) for m, s in P.gauss.values()]
                 v = P(p)
                 assert v[0] == -np.inf or np.all(np.isfinite(v))
+
+
+def test_sampling_coordinates():
+    """Round trip, and the Jacobian against finite differences."""
+    p = np.array([0.12, 0.7, 0.3, 0.65, 33.0])
+    q = to_walk(p)
+    assert np.allclose(from_walk(q), p)
+    J = np.array([(from_walk(q + h) - from_walk(q - h))[:4] / 2e-6 for h in 1e-6 * np.eye(5)[:4]])
+    other = np.array([0.03, 0.4, 0.8, 0.95, 33.0])
+    qo = to_walk(other)
+    Jo = np.array([(from_walk(qo + h) - from_walk(qo - h))[:4] / 2e-6 for h in 1e-6 * np.eye(5)[:4]])
+    ratio = abs(np.linalg.det(J) / np.linalg.det(Jo))
+    assert ratio == pytest.approx(p[:4].prod() / other[:4].prod(), rel=1e-5)
+
+
+def test_sampler_recovers_the_prior():
+    """With a flat likelihood the factors must come back uniform inside their box."""
+    class Flat(Problem):
+        def __call__(self, p):
+            return (self.log_prior(dict(zip(self.names, p))), 0.0, 0.0, 0.0)
+    P = Flat(*load_data("pf1000"), "pf1000", mode="disc")
+    x = sample(P, 6000, 1000)["chain"].reshape(-1, 7)
+    for i, k in enumerate(("fm", "fc", "fmr", "fcr")):
+        lo, hi = P.box[k]
+        assert np.allclose(np.quantile(x[:, i], [.1, .5, .9]), lo + np.array([.1, .5, .9]) * (hi - lo), atol=0.03)
+
+
+def test_fit_grid_is_fine_enough():
+    """The coarse grid of the fits against one ten times finer: trace, sheath current, yield."""
+    for shot in ("pf1000", "poseidon", "dpf78"):
+        S = SHOTS[shot]
+        t, _ = load_data(shot, "long")
+        a, b = trace(S.dev, S.lee, t), trace(S.dev, S.lee, t, n_ax=3000, n_rad=6000)
+        assert np.max(np.abs(a[0] - b[0])) < 0.005 * b[0].max()
+        assert a[1][0] == pytest.approx(b[1][0], rel=0.005)
+        assert a[1][1] == pytest.approx(b[1][1], rel=0.04)

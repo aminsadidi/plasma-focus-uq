@@ -1,9 +1,19 @@
-# Published Lee-model factors used only to set the width of the optional informative prior.
-# Rows marked 'snippet' were read from search-result abstracts, not from the full papers: check them before citing.
-# The DPF78 row is the published fit of a device analysed here, so the literature prior is not independent for DPF78.
-machine,fm,fc,fmr,fcr,source
-PF1000,0.14,0.70,0.35,0.70,doi:10.1088/0741-3335/50/6/065012 (full text)
-PF1000,0.13,0.70,0.35,0.65,PF1000 spreadsheet at www.plasmafocus.net/IPFS/machines
-AECS PF-1,0.15,0.70,0.20,0.70,snippet
-DPF78,0.06,0.57,0.08,0.51,Appl. Phys. Lett. 92 111501 (2008) (full text)
-unnamed (D2 waveform fit),0.18,0.70,0.10,0.70,snippet
+# Published manual Lee-model fits. Every row was read in the cited source itself.
+# used = 1: enters the informative "literature" prior. The three devices analysed here are excluded,
+# so that prior is independent of earlier fits to the same traces.
+# "archive" = spreadsheets linked from https://www.plasmafocus.net/IPFS/machines/machines.htm
+# fc = 0.70 in most rows is largely a convention of the authors, not nine independent measurements.
+machine,gas,fm,fc,fmr,fcr,used,source
+NX2T,D2,0.137,0.66,0.145,0.65,1,archive (NX2T D2)
+NX2,Ne,0.098,0.70,0.14,0.69,1,archive (NX2 neon)
+UNU/ICTP PFF,D2,0.090,0.70,0.14,0.70,1,archive (UNU ICTP PFF D2)
+UNU/ICTP PFF,Ne,0.049,0.70,0.20,0.80,1,archive (UNU ICTP PFF neon)
+UNU/ICTP PFF,Ar,0.046,0.72,0.22,0.70,1,archive (UNU ICTP PFF Ar)
+PF400,D2,0.080,0.70,0.11,0.70,1,archive (PF400)
+AECS PF-1,He,0.150,0.70,0.20,0.70,1,doi:10.3390/plasma5020014
+AECS PF-1,Ar,0.090,0.70,0.15,0.70,1,doi:10.3390/plasma5020014
+INTI PF,Ne,0.0252,0.70,0.20,0.80,1,ICPSA 2013 proceedings (12 kV; 3 Torr neon)
+PF1000,D2,0.130,0.70,0.35,0.65,0,archive (PF1000)
+PF1000,D2,0.140,0.70,0.35,0.70,0,doi:10.1088/0741-3335/50/6/065012
+Poseidon,D2,0.275,0.595,0.45,0.44,0,archive (Poseidon)
+DPF78,D2,0.060,0.57,0.08,0.51,0,Appl. Phys. Lett. 92 111501 (2008)

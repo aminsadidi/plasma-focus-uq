@@ -33,7 +33,7 @@ while len(rows) < n:
     I = o[0] + np.linalg.cholesky(K) @ rng.normal(size=t.size)
     P = Problem(t, I, shot, mode="disc", box=BOX)
     P.gauss = NOISE_PRIOR                       # the prior the noise was drawn from
-    r = sample(P, 1600, 600, seed=shard * 1000 + len(rows))
+    r = sample(P, 4000, 1000, seed=shard * 1000 + len(rows))
     x = np.column_stack([r["chain"].reshape(-1, 7)[:, :4], r["Y"].ravel(), r["Ip"].ravel()])
     truth = np.array(f + [CN["paper"] * o[1][1], o[1][0] / 1e6])
     rows.append(np.r_[truth, (x < truth).mean(axis=0)])

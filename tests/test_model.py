@@ -24,6 +24,9 @@ CODE = {
               (868.97, 389.51, 99.56, 1.186e9, 1.4278, 1.5495, .3645, 3.387, 771.48)),
     "Poseidon": ((17.7, 156, 1.7, 9.5, 6.55, 30, 60, 3.8), (.275, .595, .45, .44),
                  (3205.4, 757.62, 97.37, 6.162e10, 2.3397, 2.8624, 1.171, 10.20, 2184.8)),
+    # Blind check: this sheet was opened only after the "code" conventions had been fixed.
+    "UNU": ((110, 30, 12, 3.2, .95, 15.5, 13.5, 3), (.09, .7, .14, .7),
+            (164.306, 110.812, 23.819, 6.3457e6, 2.7213, 2.7787, .1304, 1.3753, 157.08)),
 }
 
 
@@ -78,3 +81,12 @@ def test_axial_degeneracy():
     b = run(PF1000, 0.14 * (0.75 / 0.70) ** 2, 0.75, 0.35, 0.7)     # same fc^2/fm
     c = run(PF1000, 0.14, 0.75, 0.35, 0.7)                          # different
     assert abs(b.t_radial - a.t_radial) < 0.25 * abs(c.t_radial - a.t_radial)
+
+
+def test_literature_prior_matches_table():
+    import csv
+    from pfuq.inference import LIT_PRIOR
+    rows = [r for r in csv.DictReader(x for x in open("data/published_factors.csv") if x[0] != "#") if r["used"] == "1"]
+    for k, (mean, sd) in LIT_PRIOR.items():
+        v = np.array([float(r[k]) for r in rows])
+        assert abs(v.mean() - mean) < 0.01 and sd > 0.9 * v.std(ddof=1)

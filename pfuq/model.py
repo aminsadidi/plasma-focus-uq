@@ -117,7 +117,7 @@ def _core(L0, C0, r0, b, a, z0, V0, P0, fm, fc, fmr, fcr, t_stop, n_ax, n_rad, t
         s0, s1, s2, s3 = y, w, I, Q
         d0 = d1 = d2 = d3 = 0.0
         k0 = k1 = k2 = k3 = 0.0
-        yo, zo_, Io, Qo, to = y, z, I, Q, t
+        zo_, Io, Qo, to = z, I, Q, t
         for j in range(4):
             h = 0.0 if j == 0 else (0.5 * dt if j < 3 else dt)
             yy = s0 + h * k0; ww = s1 + h * k1; ii = s2 + h * k2; qq = s3 + h * k3
